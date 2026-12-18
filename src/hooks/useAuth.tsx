@@ -1,15 +1,48 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  getRedirectResult,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as fbSignOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
-import { AppLanguage, DonorProfile, HospitalProfile, UserPrivateContact, UserProfile } from '../types/models';
+import {
+  AppLanguage,
+  DonorProfile,
+  HospitalProfile,
+  ScreenRoute,
+  UserPrivateContact,
+  UserProfile,
+} from '../types/models';
 import { getDonorProfile, getHospitalByUid, getUserPrivateContact, getUserProfile } from '../services/firestoreService';
 
 const BOOTSTRAP_ADMIN_EMAIL = 'akhilnag87@gmail.com';
 
+export function getRoleDashboardRoute(
+  profile: UserProfile | null,
+  hospitalProfile: HospitalProfile | null,
+  isAdmin: boolean
+): ScreenRoute {
+  if (isAdmin) return 'admin-dashboard';
+  if (profile?.role === 'donor') return 'donor-dashboard';
+  if (profile?.role === 'hospital') {
+    return hospitalProfile?.verificationStatus === 'verified' ? 'hospital-dashboard' : 'hospital-verification';
+  }
+  if (profile?.role === 'patient') return 'patient-dashboard';
+  return 'dashboard';
+}
+
 interface AuthContextValue {
   firebaseUser: User | null;
   authReady: boolean;
+  profileLoading: boolean;
   profile: UserProfile | null;
   privateContact: UserPrivateContact | null;
   donorProfile: DonorProfile | null;
@@ -17,7 +50,12 @@ interface AuthContextValue {
   isAdmin: boolean;
   language: AppLanguage;
   setLanguage: (lang: AppLanguage) => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => Promise<User>;
+  signInWithEmail: (email: string, password: string) => Promise<User>;
+  registerWithEmail: (email: string, password: string, displayName: string) => Promise<User>;
+  resendVerificationEmail: () => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  reloadAuthUser: () => Promise<boolean>;
   signOut: () => Promise<void>;
   refreshUserData: () => Promise<void>;
 }
@@ -27,6 +65,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [privateContact, setPrivateContact] = useState<UserPrivateContact | null>(null);
   const [donorProfile, setDonorProfile] = useState<DonorProfile | null>(null);
@@ -80,24 +119,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    void getRedirectResult(auth).catch(() => null);
     const unsub = onAuthStateChanged(auth, async (user) => {
+      setProfileLoading(true);
       setFirebaseUser(user);
       await loadUserRecords(user);
+      setProfileLoading(false);
       setAuthReady(true);
     });
     return unsub;
   }, [loadUserRecords]);
 
-  const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+  const signInWithGoogle = async (): Promise<User> => {
+    const cred = await signInWithPopup(auth, googleProvider);
+    return cred.user;
   };
+
+  const signInWithEmail = async (email: string, password: string): Promise<User> => {
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return cred.user;
+  };
+
+  const registerWithEmail = async (
+    email: string,
+    password: string,
+    displayName: string
+  ): Promise<User> => {
+    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    const trimmedName = displayName.trim();
+    if (trimmedName) {
+      await updateProfile(cred.user, { displayName: trimmedName });
+    }
+    await sendEmailVerification(cred.user);
+    return cred.user;
+  };
+
+  const resendVerificationEmail = async (): Promise<void> => {
+    if (!auth.currentUser) {
+      throw new Error('No signed-in user found.');
+    }
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  const sendPasswordReset = async (email: string): Promise<void> => {
+    await sendPasswordResetEmail(auth, email.trim());
+  };
+
+  const reloadAuthUser = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current) return false;
+    await current.reload();
+    await current.getIdToken(true);
+    setFirebaseUser(auth.currentUser);
+    await loadUserRecords(auth.currentUser);
+    return Boolean(auth.currentUser?.emailVerified);
+  }, [loadUserRecords]);
 
   const signOut = async () => {
     await fbSignOut(auth);
   };
 
   const refreshUserData = useCallback(async () => {
+    setProfileLoading(true);
     await loadUserRecords(auth.currentUser);
+    setProfileLoading(false);
   }, [loadUserRecords]);
 
   return (
@@ -105,6 +190,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         firebaseUser,
         authReady,
+        profileLoading,
         profile,
         privateContact,
         donorProfile,
@@ -113,6 +199,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         language,
         setLanguage,
         signInWithGoogle,
+        signInWithEmail,
+        registerWithEmail,
+        resendVerificationEmail,
+        sendPasswordReset,
+        reloadAuthUser,
         signOut,
         refreshUserData,
       }}

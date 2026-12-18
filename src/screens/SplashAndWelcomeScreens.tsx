@@ -42,29 +42,34 @@ export const SplashScreen: React.FC<{ onContinue: () => void }> = ({ onContinue 
 export const WelcomeOnboardingScreen: React.FC<{
   onNavigate: (route: ScreenRoute) => void;
   isSignedIn: boolean;
-}> = ({ onNavigate, isSignedIn }) => {
+  dashboardRoute?: ScreenRoute;
+}> = ({ onNavigate, isSignedIn, dashboardRoute = 'dashboard' }) => {
   return (
     <div className="min-h-screen bg-[#080B18] text-[#F8FAFC]">
       {/* Minimal 3-Zone Top Bar */}
-      <header className="border-b border-slate-800/80 px-6 py-4 flex items-center justify-between gap-8 max-w-7xl mx-auto">
+      <header className="border-b border-slate-800/80 px-4 md:px-6 py-4 flex items-center justify-between gap-3 md:gap-8 max-w-7xl mx-auto">
         <span className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
           LIFE LINK AI
         </span>
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#94A3B8]">
-          <button type="button" onClick={() => onNavigate('login')} className="hover:text-white whitespace-nowrap shrink-0">
-            Sign In
-          </button>
-          <button type="button" onClick={() => onNavigate('register')} className="hover:text-white whitespace-nowrap shrink-0">
-            Register
-          </button>
-          <button type="button" onClick={() => onNavigate('help-support')} className="hover:text-white whitespace-nowrap shrink-0">
+        <nav className="flex items-center gap-4 md:gap-6 text-xs md:text-sm font-medium text-[#94A3B8]">
+          {!isSignedIn && (
+            <>
+              <button type="button" onClick={() => onNavigate('login')} className="hover:text-white whitespace-nowrap shrink-0">
+                Sign In
+              </button>
+              <button type="button" onClick={() => onNavigate('register')} className="hover:text-white whitespace-nowrap shrink-0">
+                Register
+              </button>
+            </>
+          )}
+          <button type="button" onClick={() => onNavigate('help-support')} className="hidden sm:inline hover:text-white whitespace-nowrap shrink-0">
             Safety & FAQ
           </button>
         </nav>
         <button
           type="button"
-          onClick={() => onNavigate(isSignedIn ? 'dashboard' : 'login')}
-          className="rounded-lg bg-[#EF4444] px-4 py-2 text-xs font-semibold text-white hover:bg-red-600 transition-colors whitespace-nowrap shrink-0"
+          onClick={() => onNavigate(isSignedIn ? dashboardRoute : 'login')}
+          className="rounded-lg bg-[#EF4444] px-3.5 md:px-4 py-2 text-xs font-semibold text-white hover:bg-red-600 transition-colors whitespace-nowrap shrink-0"
         >
           {isSignedIn ? 'Open Dashboard' : 'Get Started'}
         </button>

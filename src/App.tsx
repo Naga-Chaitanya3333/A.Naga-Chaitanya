@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AuthProvider, useAuth } from './hooks/useAuth';
+import { AuthProvider, getRoleDashboardRoute, useAuth } from './hooks/useAuth';
 import { BloodRequest, DonorProfile, ScreenRoute } from './types/models';
 import { listMyNotifications } from './services/firestoreService';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -72,7 +72,7 @@ function parseHashRoute(): ScreenRoute {
 }
 
 const LifeLinkRouter: React.FC = () => {
-  const { firebaseUser, authReady, profile } = useAuth();
+  const { firebaseUser, authReady, profileLoading, profile, hospitalProfile, isAdmin } = useAuth();
   const [route, setRoute] = useState<ScreenRoute>(parseHashRoute);
   const [selectedDonor, setSelectedDonor] = useState<DonorProfile | null>(null);
   const [selectedRequest, setSelectedRequest] = useState<BloodRequest | null>(null);
@@ -118,17 +118,21 @@ const LifeLinkRouter: React.FC = () => {
     void refreshUnread();
   }, [refreshUnread]);
 
-  // Auth guard for protected workspace screens
+  // Auth guard for protected workspace screens (wait until profileLoading settles)
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || profileLoading) return;
     if (!firebaseUser && !PUBLIC_STANDALONE_ROUTES.has(route) && route !== 'help-support') {
+      navigate('login');
+      return;
+    }
+    if (firebaseUser && !firebaseUser.emailVerified && !PUBLIC_STANDALONE_ROUTES.has(route) && route !== 'help-support') {
       navigate('login');
       return;
     }
     if (firebaseUser && !profile && !PUBLIC_STANDALONE_ROUTES.has(route) && route !== 'help-support') {
       navigate('register');
     }
-  }, [authReady, firebaseUser, profile, route, navigate]);
+  }, [authReady, profileLoading, firebaseUser, profile, route, navigate]);
 
   const openAI = useCallback((mode: 'request_guide' | 'support' | 'translate' = 'support') => {
     setAiDrawerMode(mode);
@@ -156,14 +160,23 @@ const LifeLinkRouter: React.FC = () => {
       return (
         <SplashScreen
           onContinue={() => {
-            if (firebaseUser && profile) navigate('dashboard');
-            else navigate('welcome');
+            if (firebaseUser && firebaseUser.emailVerified && profile) {
+              navigate(getRoleDashboardRoute(profile, hospitalProfile, isAdmin));
+            } else {
+              navigate('welcome');
+            }
           }}
         />
       );
     }
     if (route === 'welcome') {
-      return <WelcomeOnboardingScreen onNavigate={navigate} isSignedIn={Boolean(firebaseUser)} />;
+      return (
+        <WelcomeOnboardingScreen
+          onNavigate={navigate}
+          isSignedIn={Boolean(firebaseUser && firebaseUser.emailVerified)}
+          dashboardRoute={getRoleDashboardRoute(profile, hospitalProfile, isAdmin)}
+        />
+      );
     }
     if (route === 'login') {
       return <LoginScreen onNavigate={navigate} />;
@@ -241,7 +254,7 @@ const LifeLinkRouter: React.FC = () => {
         gmpQuotaExceeded={gmpQuotaExceeded}
         onOpenAI={openAI}
       >
-        {!authReady ? (
+        {!authReady || profileLoading ? (
           <div className="py-12 text-center text-sm text-[#94A3B8]">
             Initializing secure LIFE LINK AI workspace...
           </div>
