@@ -1,0 +1,6 @@
+{
+  "name": "LIFE LINK AI",
+  "description": "Every Drop Connects. Every Connection Matters. AI-powered blood donor discovery and emergency connection platform across India.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

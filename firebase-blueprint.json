@@ -1,0 +1,322 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Core user account profile with role, geographic locality, and account status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["patient", "donor", "hospital", "super_admin"] },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"] },
+        "state": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "pincode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[1-9][0-9]{5}$" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "hi", "te"] },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "state", "district", "city", "suspended", "createdAt", "updatedAt"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Strictly isolated PII document for phone number and private address.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 15, "pattern": "^(\\+91)?[6-9][0-9]{9}$" },
+        "emergencyContact": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "phone", "updatedAt"]
+    },
+    "DonorProfile": {
+      "title": "DonorProfile",
+      "description": "Publicly discoverable donor profile without private PII or exact GPS coordinates.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "state": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "pincode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[1-9][0-9]{5}$" },
+        "approxLat": { "type": "number" },
+        "approxLng": { "type": "number" },
+        "availabilityStatus": { "type": "string", "enum": ["available", "unavailable", "paused"] },
+        "consentToNotify": { "type": "boolean" },
+        "locationSharingEnabled": { "type": "boolean" },
+        "locationUpdatedAt": { "type": "string", "format": "date-time" },
+        "locationExpiresAt": { "type": "string", "format": "date-time" },
+        "medicalEligibilityStatus": { "type": "string", "enum": ["self_reported_unverified", "hospital_screened"] },
+        "totalDonations": { "type": "number" },
+        "lastDonatedAt": { "type": "string", "maxLength": 32 },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "bloodGroup", "state", "district", "city", "availabilityStatus", "consentToNotify", "locationSharingEnabled", "medicalEligibilityStatus", "totalDonations", "suspended", "createdAt", "updatedAt"]
+    },
+    "HospitalProfile": {
+      "title": "HospitalProfile",
+      "description": "Hospital or licensed blood bank directory entry and verification status.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["hospital", "blood_bank", "medical_college"] },
+        "licenseNumber": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "pincode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[1-9][0-9]{5}$" },
+        "address": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "deskPhone": { "type": "string", "minLength": 6, "maxLength": 20 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "availableComponents": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "ownerUid", "name", "type", "licenseNumber", "state", "district", "city", "address", "deskPhone", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Emergency or scheduled blood request posted by a patient or family.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "component": { "type": "string", "enum": ["Whole Blood", "Packed Red Blood Cells (PRBC)", "Fresh Frozen Plasma (FFP)", "Platelet Concentrate", "Cryoprecipitate", "Hospital Specified"] },
+        "unitsRequired": { "type": "number" },
+        "hospitalName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "hospitalLocation": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "hospitalId": { "type": "string", "maxLength": 128 },
+        "assignedHospitalUid": { "type": "string", "maxLength": 128 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "pincode": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[1-9][0-9]{5}$" },
+        "requiredDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "urgency": { "type": "string", "enum": ["critical", "urgent", "scheduled"] },
+        "additionalInfo": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Submitted", "Under review", "Searching for donors", "Donor responded", "Hospital coordination", "Completed", "Cancelled", "Expired"] },
+        "hospitalVerifiedAvailability": { "type": "boolean" },
+        "responseCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "requesterUid", "patientName", "bloodGroup", "component", "unitsRequired", "hospitalName", "hospitalLocation", "city", "district", "state", "requiredDate", "urgency", "status", "responseCount", "createdAt", "updatedAt"]
+    },
+    "BloodRequestContact": {
+      "title": "BloodRequestContact",
+      "description": "Protected contact details for an emergency blood request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactPhone": { "type": "string", "minLength": 10, "maxLength": 15, "pattern": "^(\\+91)?[6-9][0-9]{9}$" },
+        "attendantName": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "requesterUid", "contactPhone", "updatedAt"]
+    },
+    "DonorResponse": {
+      "title": "DonorResponse",
+      "description": "Voluntary donor response to a blood request with explicit contact-sharing consent.",
+      "type": "object",
+      "properties": {
+        "responseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "donorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "donorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "donorBloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "donorCity": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["accepted", "declined", "completed"] },
+        "consentToShareContact": { "type": "boolean" },
+        "sharedPhone": { "type": "string", "maxLength": 20 },
+        "message": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["responseId", "requestId", "requestOwnerUid", "donorUid", "donorName", "donorBloodGroup", "donorCity", "status", "consentToShareContact", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User notification record for matching requests, responses, and verifications.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["matching_request", "donor_response", "status_change", "hospital_verification", "request_expiry", "security_alert"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "recipientUid", "senderUid", "type", "title", "body", "read", "createdAt"]
+    },
+    "LocationConsent": {
+      "title": "LocationConsent",
+      "description": "Explicit, revocable, time-limited donor location sharing consent record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consentGranted": { "type": "boolean" },
+        "purposeAcknowledged": { "type": "boolean" },
+        "durationHours": { "type": "number" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "consentGranted", "purposeAcknowledged", "durationHours", "updatedAt"]
+    },
+    "VerificationRecord": {
+      "title": "VerificationRecord",
+      "description": "Hospital and blood bank license verification workflow submission.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hospitalName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "licenseNumber": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "registrationAuthority": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "documentSummary": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "reviewNotes": { "type": "string", "maxLength": 300 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordId", "hospitalId", "ownerUid", "hospitalName", "licenseNumber", "registrationAuthority", "documentSummary", "status", "createdAt", "updatedAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Suspicious request or abuse report submitted by users for admin moderation.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["blood_request", "donor", "hospital", "user"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "investigating", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "reporterUid", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative audit trail.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "actorEmail", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Super Admin registry entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedByUid", "createdAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Platform rate-limiting and operational safety configuration.",
+      "type": "object",
+      "properties": {
+        "maxActiveRequestsPerUser": { "type": "number" },
+        "notificationCooldownMinutes": { "type": "number" },
+        "locationShareMaxHours": { "type": "number" },
+        "emergencyNotice": { "type": "string", "maxLength": 300 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["maxActiveRequestsPerUser", "notificationCooldownMinutes", "locationShareMaxHours", "emergencyNotice", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account profiles (isolated from phone PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Private PII subcollection for user phone and emergency contact."
+    },
+    "/donors/{donorId}": {
+      "schema": { "$ref": "#/entities/DonorProfile" },
+      "description": "Discoverable donor directory with approximate locality only."
+    },
+    "/hospitals/{hospitalId}": {
+      "schema": { "$ref": "#/entities/HospitalProfile" },
+      "description": "Hospitals and licensed blood banks."
+    },
+    "/blood_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/BloodRequest" },
+      "description": "Emergency and scheduled blood requests."
+    },
+    "/blood_requests/{requestId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/BloodRequestContact" },
+      "description": "Protected requester phone contact for a blood request."
+    },
+    "/donor_responses/{responseId}": {
+      "schema": { "$ref": "#/entities/DonorResponse" },
+      "description": "Voluntary donor responses with explicit contact sharing consent."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notifications."
+    },
+    "/location_consents/{consentId}": {
+      "schema": { "$ref": "#/entities/LocationConsent" },
+      "description": "Explicit donor location consent records."
+    },
+    "/verification_records/{recordId}": {
+      "schema": { "$ref": "#/entities/VerificationRecord" },
+      "description": "Hospital verification workflow submissions."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReport" },
+      "description": "Suspicious activity and abuse reports."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable admin audit logs."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Super Admin role registry."
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Platform configuration parameters."
+    }
+  }
+}
