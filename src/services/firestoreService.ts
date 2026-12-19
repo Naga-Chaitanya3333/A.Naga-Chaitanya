@@ -89,18 +89,30 @@ export async function saveUserRegistration(params: {
   isNewUser: boolean;
 }): Promise<void> {
   const cleanName = clampStr(params.displayName, VALIDATION_LIMITS.NAME_MAX);
+  const cleanEmail = clampStr(params.email, 120);
   const cleanState = clampStr(params.state, VALIDATION_LIMITS.CITY_STATE_MAX);
   const cleanDistrict = clampStr(params.district, VALIDATION_LIMITS.CITY_STATE_MAX);
   const cleanCity = clampStr(params.city, VALIDATION_LIMITS.CITY_STATE_MAX);
-  const cleanPhone = params.phone.trim();
+  const cleanPincode = (params.pincode || '').trim();
+  const cleanPhone = params.phone.replace(/[\s-]/g, '');
 
   if (cleanName.length < VALIDATION_LIMITS.NAME_MIN) {
     throw new Error('Name must be at least 2 characters.');
   }
+  if (cleanEmail.length < 3) {
+    throw new Error('A valid verified account email address is required.');
+  }
+  if (
+    cleanState.length < VALIDATION_LIMITS.CITY_STATE_MIN ||
+    cleanDistrict.length < VALIDATION_LIMITS.CITY_STATE_MIN ||
+    cleanCity.length < VALIDATION_LIMITS.CITY_STATE_MIN
+  ) {
+    throw new Error('State, District, and City must each be at least 2 characters.');
+  }
   if (!VALIDATION_LIMITS.INDIAN_PHONE_PATTERN.test(cleanPhone)) {
     throw new Error('Please enter a valid 10-digit Indian mobile number (optionally prefixed with +91).');
   }
-  if (params.pincode && !VALIDATION_LIMITS.PINCODE_PATTERN.test(params.pincode.trim())) {
+  if (cleanPincode && !VALIDATION_LIMITS.PINCODE_PATTERN.test(cleanPincode)) {
     throw new Error('Indian PIN code must be 6 digits and cannot start with 0.');
   }
 
@@ -108,17 +120,21 @@ export async function saveUserRegistration(params: {
   const contactRef = doc(db, 'users', params.uid, 'private', 'contact');
 
   try {
-    if (params.isNewUser) {
+    // Check live doc existence so a transient read failure during auth init never triggers setDoc on an existing doc
+    const existingSnap = await getDoc(userRef);
+    const shouldCreate = params.isNewUser && !existingSnap.exists();
+
+    if (shouldCreate || !existingSnap.exists()) {
       await setDoc(userRef, {
         uid: params.uid,
         displayName: cleanName,
-        email: clampStr(params.email, 120),
+        email: cleanEmail,
         role: params.role,
         bloodGroup: params.bloodGroup || 'Unknown',
         state: cleanState,
         district: cleanDistrict,
         city: cleanCity,
-        pincode: params.pincode?.trim() || '',
+        pincode: cleanPincode,
         preferredLanguage: params.preferredLanguage || 'en',
         suspended: false,
         createdAt: serverTimestamp(),
@@ -132,7 +148,7 @@ export async function saveUserRegistration(params: {
         state: cleanState,
         district: cleanDistrict,
         city: cleanCity,
-        pincode: params.pincode?.trim() || '',
+        pincode: cleanPincode,
         preferredLanguage: params.preferredLanguage || 'en',
         updatedAt: serverTimestamp(),
       });

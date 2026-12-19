@@ -38,7 +38,8 @@ service cloud.firestore {
 
     function isAdmin() {
       return isEmailVerified() && (
-        request.auth.token.email == 'akhilnag87@gmail.com' ||
+        (request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'akhilnag87@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -351,13 +352,16 @@ service cloud.firestore {
         isOwner(userId) &&
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
-        incoming().role in ['patient', 'donor', 'hospital'] &&
+        request.auth.token.email is string &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
+        (incoming().role in ['patient', 'donor', 'hospital'] ||
+          (incoming().role == 'super_admin' && isAdmin())) &&
         incoming().suspended == false &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
       allow update: if isEmailVerified() && isValidId(userId) && isValidUserProfile(incoming()) && (
-        // Action: Self-profile update (cannot elevate to super_admin or clear suspension)
+        // Action: Self-profile update (cannot elevate to super_admin unless server-verified admin, cannot clear suspension)
         (
           isOwner(userId) &&
           existing().suspended == false &&
@@ -367,7 +371,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           (incoming().role in ['patient', 'donor', 'hospital'] ||
-            (isAdmin() && incoming().role == existing().role)) &&
+            (incoming().role == 'super_admin' && isAdmin())) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'role', 'bloodGroup', 'state', 'district', 'city', 'pincode', 'preferredLanguage', 'updatedAt'
           ])
@@ -408,7 +412,11 @@ service cloud.firestore {
 
     // 2. DONORS (Discoverable directory without phone PII or exact coordinates)
     match /donors/{donorId} {
-      allow get: if isSignedIn() && isValidId(donorId);
+      allow get: if isSignedIn() && isValidId(donorId) && (
+        isOwner(donorId) ||
+        isAdmin() ||
+        (resource != null && resource.data.suspended == false && resource.data.consentToNotify == true)
+      );
       allow list: if isSignedIn() && (
         (resource.data.suspended == false && resource.data.consentToNotify == true) ||
         resource.data.uid == request.auth.uid ||

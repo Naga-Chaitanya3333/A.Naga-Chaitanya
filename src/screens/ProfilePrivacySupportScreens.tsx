@@ -73,7 +73,21 @@ export const UserProfileScreen: React.FC<{ onNavigate: (route: ScreenRoute) => v
       await refreshUserData();
       setMsg('Profile and isolated contact record updated.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update profile.');
+      const raw = err instanceof Error ? err.message : 'Unable to update profile.';
+      try {
+        const parsed = JSON.parse(raw) as { error?: string; path?: string; operationType?: string };
+        if (parsed.error && parsed.path) {
+          setError(
+            parsed.error.includes('Missing or insufficient permissions')
+              ? `Firestore denied ${parsed.operationType || 'write'} access at ${parsed.path}. Confirm your email is verified and the updated Firestore security rules are published.`
+              : parsed.error
+          );
+          return;
+        }
+      } catch {
+        // Not JSON; show message verbatim
+      }
+      setError(raw);
     } finally {
       setSaving(false);
     }

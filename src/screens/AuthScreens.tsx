@@ -573,7 +573,21 @@ export const RegistrationScreen: React.FC<{ onNavigate: (route: ScreenRoute) => 
       else if (role === 'hospital') onNavigate('hospital-verification');
       else onNavigate('patient-dashboard');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save registration.');
+      const raw = err instanceof Error ? err.message : 'Unable to save registration.';
+      try {
+        const parsed = JSON.parse(raw) as { error?: string; path?: string; operationType?: string };
+        if (parsed.error && parsed.path) {
+          setError(
+            parsed.error.includes('Missing or insufficient permissions')
+              ? `Firestore denied ${parsed.operationType || 'write'} access at ${parsed.path}. Confirm your email is verified and the updated Firestore security rules are published.`
+              : parsed.error
+          );
+          return;
+        }
+      } catch {
+        // Not JSON; show message verbatim
+      }
+      setError(raw);
     } finally {
       setSaving(false);
     }
