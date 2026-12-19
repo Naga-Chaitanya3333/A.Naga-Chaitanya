@@ -94,6 +94,15 @@ export const AppShell: React.FC<AppShellProps> = ({
     setMobileMenuOpen(false);
   };
 
+  const handleSignOut = async () => {
+    setMobileMenuOpen(false);
+    try {
+      await signOut();
+    } finally {
+      onNavigate('login');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#080B18] text-[#F8FAFC] flex flex-col">
       {/* Demo Key Quota Banner (Google Maps Case A) */}
@@ -261,7 +270,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
               <button
                 type="button"
-                onClick={signOut}
+                onClick={handleSignOut}
                 className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#94A3B8] hover:text-white hover:bg-[#11182B] transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -307,7 +316,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {firebaseUser && (
                 <button
                   type="button"
-                  onClick={signOut}
+                  onClick={handleSignOut}
                   className="w-full flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-medium text-red-400 border border-slate-800 min-h-[44px]"
                 >
                   <LogOut className="w-4 h-4" />

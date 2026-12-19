@@ -64,7 +64,11 @@ const ALL_ROUTES: ScreenRoute[] = [
 const PUBLIC_STANDALONE_ROUTES = new Set<ScreenRoute>(['splash', 'welcome', 'login', 'register']);
 
 function parseHashRoute(): ScreenRoute {
-  const raw = window.location.hash.replace(/^#\/?/, '').trim() as ScreenRoute;
+  const raw = window.location.hash
+    .replace(/^#\/?/, '')
+    .split('?')[0]
+    .replace(/\/+$/, '')
+    .trim() as ScreenRoute;
   if (ALL_ROUTES.includes(raw)) {
     return raw;
   }

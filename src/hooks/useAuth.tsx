@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   AppLanguage,
   DonorProfile,
@@ -24,6 +25,32 @@ import {
 import { getDonorProfile, getHospitalByUid, getUserPrivateContact, getUserProfile } from '../services/firestoreService';
 
 const BOOTSTRAP_ADMIN_EMAIL = 'akhilnag87@gmail.com';
+
+export type DomainAuthStatus = 'checking' | 'authorized' | 'unauthorized' | 'unknown';
+
+async function checkFirebaseDomainAuthorized(): Promise<DomainAuthStatus> {
+  if (typeof window === 'undefined') return 'unknown';
+  const host = window.location.hostname.toLowerCase();
+  if (!host || host === 'localhost' || host === '127.0.0.1') {
+    return 'authorized';
+  }
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects?key=${encodeURIComponent(firebaseConfig.apiKey)}`
+    );
+    if (!res.ok) return 'unknown';
+    const data = (await res.json()) as { authorizedDomains?: unknown };
+    if (!Array.isArray(data.authorizedDomains)) return 'unknown';
+    const allowed = data.authorizedDomains.some((entry) => {
+      if (typeof entry !== 'string') return false;
+      const normalized = entry.toLowerCase().trim();
+      return host === normalized || (normalized.startsWith('*.') && host.endsWith(normalized.slice(1)));
+    });
+    return allowed ? 'authorized' : 'unauthorized';
+  } catch {
+    return 'unknown';
+  }
+}
 
 export function getRoleDashboardRoute(
   profile: UserProfile | null,
@@ -48,6 +75,8 @@ interface AuthContextValue {
   donorProfile: DonorProfile | null;
   hospitalProfile: HospitalProfile | null;
   isAdmin: boolean;
+  domainAuthStatus: DomainAuthStatus;
+  recheckAuthDomain: () => Promise<DomainAuthStatus>;
   language: AppLanguage;
   setLanguage: (lang: AppLanguage) => void;
   signInWithGoogle: () => Promise<User>;
@@ -71,7 +100,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [donorProfile, setDonorProfile] = useState<DonorProfile | null>(null);
   const [hospitalProfile, setHospitalProfile] = useState<HospitalProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [domainAuthStatus, setDomainAuthStatus] = useState<DomainAuthStatus>('checking');
   const [language, setLanguage] = useState<AppLanguage>('en');
+
+  const recheckAuthDomain = useCallback(async (): Promise<DomainAuthStatus> => {
+    setDomainAuthStatus('checking');
+    const status = await checkFirebaseDomainAuthorized();
+    setDomainAuthStatus(status);
+    return status;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void checkFirebaseDomainAuthorized().then((status) => {
+      if (active) setDomainAuthStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadUserRecords = useCallback(async (user: User | null) => {
     if (!user) {
@@ -131,6 +178,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [loadUserRecords]);
 
   const signInWithGoogle = async (): Promise<User> => {
+    // Abort synchronously before window.open() if the current hostname is not authorized in Firebase Console
+    if (domainAuthStatus === 'unauthorized') {
+      const err = new Error('auth/unauthorized-domain') as Error & { code: string };
+      err.code = 'auth/unauthorized-domain';
+      throw err;
+    }
     const cred = await signInWithPopup(auth, googleProvider);
     return cred.user;
   };
@@ -196,6 +249,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         donorProfile,
         hospitalProfile,
         isAdmin,
+        domainAuthStatus,
+        recheckAuthDomain,
         language,
         setLanguage,
         signInWithGoogle,

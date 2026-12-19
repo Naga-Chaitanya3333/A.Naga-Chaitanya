@@ -167,6 +167,40 @@ const EmailVerificationPanel: React.FC<{
   );
 };
 
+const UnauthorizedDomainBanner: React.FC<{
+  checking: boolean;
+  onRecheck: () => Promise<unknown>;
+}> = ({ checking, onRecheck }) => {
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+  return (
+    <div className="rounded-xl border border-amber-700/70 bg-amber-950/40 p-3.5 text-xs text-amber-100 space-y-2">
+      <div className="flex items-start gap-2">
+        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <p className="font-semibold text-white">
+            Google Sign-In domain authorization pending
+          </p>
+          <p className="text-amber-200/90 leading-relaxed">
+            To prevent a blank popup window, add <strong className="text-white font-mono-tabular">{host}</strong> in{' '}
+            <strong>Firebase Console → Authentication → Settings → Authorized domains</strong>, then click Re-check.
+          </p>
+        </div>
+      </div>
+      <div className="flex justify-end">
+        <button
+          type="button"
+          disabled={checking}
+          onClick={() => void onRecheck()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-600/60 bg-amber-900/40 hover:bg-amber-900/70 px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
+          {checking ? 'Checking...' : 'Re-check Domain'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const LoginScreen: React.FC<{ onNavigate: (route: ScreenRoute) => void }> = ({ onNavigate }) => {
   const {
     firebaseUser,
@@ -175,6 +209,8 @@ export const LoginScreen: React.FC<{ onNavigate: (route: ScreenRoute) => void }>
     profile,
     hospitalProfile,
     isAdmin,
+    domainAuthStatus,
+    recheckAuthDomain,
     signInWithGoogle,
     signInWithEmail,
     sendPasswordReset,
@@ -276,6 +312,13 @@ export const LoginScreen: React.FC<{ onNavigate: (route: ScreenRoute) => void }>
           />
         ) : (
           <>
+            {domainAuthStatus === 'unauthorized' && (
+              <UnauthorizedDomainBanner
+                checking={false}
+                onRecheck={recheckAuthDomain}
+              />
+            )}
+
             {error && (
               <div className="rounded-lg border border-red-800/60 bg-red-950/40 p-3 text-xs text-red-200 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
@@ -293,10 +336,10 @@ export const LoginScreen: React.FC<{ onNavigate: (route: ScreenRoute) => void }>
             <button
               type="button"
               onClick={handleGoogleLogin}
-              disabled={loading}
+              disabled={loading || domainAuthStatus === 'checking'}
               className="w-full rounded-lg bg-[#8B5CF6] hover:bg-[#7C3AED] text-white font-semibold py-3 px-4 text-sm transition-colors flex items-center justify-center gap-2 min-h-[46px] disabled:opacity-50"
             >
-              {loading ? 'Authenticating...' : 'Continue with Google'}
+              {loading ? 'Authenticating...' : domainAuthStatus === 'checking' ? 'Preparing Sign-In...' : 'Continue with Google'}
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -395,6 +438,8 @@ export const RegistrationScreen: React.FC<{ onNavigate: (route: ScreenRoute) => 
     privateContact,
     hospitalProfile,
     isAdmin,
+    domainAuthStatus,
+    recheckAuthDomain,
     signInWithGoogle,
     registerWithEmail,
     resendVerificationEmail,
@@ -588,13 +633,20 @@ export const RegistrationScreen: React.FC<{ onNavigate: (route: ScreenRoute) => 
           </div>
         ) : !firebaseUser ? (
           <div className="space-y-5">
+            {domainAuthStatus === 'unauthorized' && (
+              <UnauthorizedDomainBanner
+                checking={false}
+                onRecheck={recheckAuthDomain}
+              />
+            )}
+
             <button
               type="button"
-              disabled={authLoading}
+              disabled={authLoading || domainAuthStatus === 'checking'}
               onClick={handleGoogleSignIn}
               className="w-full rounded-lg bg-[#8B5CF6] hover:bg-[#7C3AED] px-4 py-3 text-sm font-semibold text-white transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              {authLoading ? 'Connecting to Google...' : 'Register Instantly with Google'}
+              {authLoading ? 'Connecting to Google...' : domainAuthStatus === 'checking' ? 'Preparing Registration...' : 'Register Instantly with Google'}
               <ArrowRight className="w-4 h-4" />
             </button>
 
