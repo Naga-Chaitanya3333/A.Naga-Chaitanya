@@ -808,3 +808,118 @@ Never reference personal medical data or invent figures not in the supplied aggr
     }
   }
 );
+
+// 11. Admin-Only AI Donor Profile Assistant (summarize profiles, incomplete data, duplicate candidates; EN/TE/HI)
+aiRouter.post(
+  '/donor-profile-assistant',
+  requireFirebaseAuth,
+  rateLimit(15, 60_000),
+  async (req: AuthenticatedRequest, res: Response) => {
+    const callerEmail = req.authUser?.email || '';
+    const callerUid = req.authUser?.uid || '';
+    const idToken = (req.headers.authorization || '').slice('Bearer '.length).trim();
+    const isAdmin = await isVerifiedServerAdmin(callerUid, callerEmail, idToken);
+    if (!isAdmin) {
+      return res.status(403).json({
+        error: 'Authorized Super Admin privileges are required to use the AI Donor Profile Assistant.',
+      });
+    }
+
+    const question =
+      typeof req.body?.question === 'string' && req.body.question.trim()
+        ? req.body.question.trim().slice(0, 600)
+        : 'Summarize registered donor quality, incomplete profiles, and duplicate record alerts with recommended human review steps.';
+    const rawLang = typeof req.body?.language === 'string' ? req.body.language.toLowerCase() : 'en';
+    const langLabel = rawLang === 'te' ? 'Telugu (తెలుగు)' : rawLang === 'hi' ? 'Hindi (हिन्दी)' : 'English';
+
+    const snapshot = req.body?.snapshot;
+    if (!snapshot || typeof snapshot !== 'object') {
+      return res.status(400).json({ error: 'Donor quality summary snapshot is required.' });
+    }
+
+    // Never forward phone numbers, emails, or street addresses to the LLM
+    const scrubText = (v: unknown, max = 120) =>
+      String(v ?? '')
+        .replace(/(\+91[\s-]?)?[6-9]\d{9}/g, '[redacted-phone]')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
+        .trim()
+        .slice(0, max);
+
+    const safeIncomplete = Array.isArray(snapshot.incompleteProfiles)
+      ? snapshot.incompleteProfiles.slice(0, 25).map((item: Record<string, unknown>) => ({
+          id: scrubText(item?.uid, 24),
+          name: scrubText(item?.displayName, 40),
+          bloodGroup: scrubText(item?.bloodGroup, 6),
+          city: scrubText(item?.city, 40),
+          missing: Array.isArray(item?.missingFields) ? item.missingFields.slice(0, 8).map((x) => scrubText(x, 40)) : [],
+          invalid: Array.isArray(item?.invalidFields) ? item.invalidFields.slice(0, 8).map((x) => scrubText(x, 50)) : [],
+          isStale: Boolean(item?.isStale),
+        }))
+      : [];
+
+    const safeDuplicates = Array.isArray(snapshot.duplicateAlerts)
+      ? snapshot.duplicateAlerts.slice(0, 20).map((item: Record<string, unknown>) => ({
+          id: scrubText(item?.id, 48),
+          reasons: Array.isArray(item?.reasons) ? item.reasons.slice(0, 4).map((x) => scrubText(x, 80)) : [],
+          donorCount: Array.isArray(item?.donors) ? item.donors.length : 0,
+        }))
+      : [];
+
+    const safeSnapshot = {
+      totalDonors: Number(snapshot.totalDonors) || 0,
+      verifiedDonors: Number(snapshot.verifiedDonors) || 0,
+      unverifiedDonors: Number(snapshot.unverifiedDonors) || 0,
+      consentedDonors: Number(snapshot.consentedDonors) || 0,
+      availableDonors: Number(snapshot.availableDonors) || 0,
+      pausedDonors: Number(snapshot.pausedDonors) || 0,
+      unavailableDonors: Number(snapshot.unavailableDonors) || 0,
+      suspendedDonors: Number(snapshot.suspendedDonors) || 0,
+      emergencyRequestsCount: Number(snapshot.emergencyRequestsCount) || 0,
+      pendingVerificationsCount: Number(snapshot.pendingVerificationsCount) || 0,
+      bloodGroupCounts: snapshot.bloodGroupCounts && typeof snapshot.bloodGroupCounts === 'object' ? snapshot.bloodGroupCounts : {},
+      incompleteCount: Array.isArray(snapshot.incompleteProfiles) ? snapshot.incompleteProfiles.length : 0,
+      duplicateCount: Array.isArray(snapshot.duplicateAlerts) ? snapshot.duplicateAlerts.length : 0,
+      incompleteSample: safeIncomplete,
+      duplicateSample: safeDuplicates,
+    };
+
+    const clients = getGeminiClients();
+    if (!clients) {
+      return res.status(503).json({
+        error: 'Gemini AI Donor Profile Assistant is currently unavailable because the server AI key is not configured.',
+      });
+    }
+
+    try {
+      const interaction = await clients.ai.interactions.create({
+        model: 'gemini-3.5-flash-lite',
+        store: false,
+        system_instruction: `${MEDICAL_SAFETY_SYSTEM_INSTRUCTION}
+You are the LIFE LINK AI Donor Profile Assistant for authorized Super Administrators in India.
+Respond clearly and concisely in ${langLabel}.
+Strict rules:
+- Only use the supplied JSON snapshot. NEVER invent donors, counts, contact info, or availability.
+- Do NOT make medical eligibility, diagnosis, or transfusion compatibility decisions.
+- Clearly distinguish hospital-screened records from self-reported unverified records.
+- Suggest corrections for incomplete profiles and review steps for potential duplicates, explicitly stating that NO records are changed or deleted automatically and human verification is required.
+- Never assume a donor is currently available without recent confirmation.`,
+        input: `Admin Question: ${scrubText(question, 600)}\n\nAnonymized Donor Quality Snapshot:\n${JSON.stringify(safeSnapshot).slice(0, 6000)}`,
+      });
+
+      return res.json({
+        reply: interaction.output_text?.trim() || 'No donor profile summary generated.',
+        language: rawLang,
+        disclaimer:
+          'Human review required. AI never modifies or deletes donor records and never determines medical eligibility or transfusion compatibility.',
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      const mapped = mapGeminiError(
+        err,
+        'Unable to reach Gemini AI Donor Profile Assistant right now. Please retry shortly.'
+      );
+      return res.status(mapped.status).json({ error: mapped.error });
+    }
+  }
+);
+

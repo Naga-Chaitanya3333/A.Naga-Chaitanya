@@ -164,6 +164,23 @@ export async function updateUserRole(uid: string, role: Exclude<UserRole, 'super
   }
 }
 
+export async function updateUserPrivatePhone(uid: string, phone: string, emergencyContact = ''): Promise<void> {
+  const cleanPhone = phone.replace(/[\s-]/g, '');
+  if (!VALIDATION_LIMITS.INDIAN_PHONE_PATTERN.test(cleanPhone)) {
+    throw new Error('Please enter a valid 10-digit Indian mobile number (optionally prefixed with +91).');
+  }
+  try {
+    await setDoc(doc(db, 'users', uid, 'private', 'contact'), {
+      uid,
+      phone: cleanPhone,
+      emergencyContact: clampStr(emergencyContact, 120),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}/private/contact`);
+  }
+}
+
 // ============================================================================
 // DONORS & LOCATION CONSENT
 // ============================================================================

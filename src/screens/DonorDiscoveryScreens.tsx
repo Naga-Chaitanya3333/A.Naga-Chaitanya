@@ -309,8 +309,37 @@ export const BloodGroupSearchScreen: React.FC<{
                   {donor.city}, {donor.district}, {donor.state}
                 </div>
               </div>
-              <div className="text-[11px] text-slate-400">
-                Screening: {donor.medicalEligibilityStatus === 'hospital_screened' ? 'Hospital Screened' : 'Self-Reported'} · Donations: <span className="font-mono-tabular">{donor.totalDonations}</span>
+              <div className="space-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 font-semibold ${
+                      donor.medicalEligibilityStatus === 'hospital_screened'
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
+                    }`}
+                  >
+                    {donor.medicalEligibilityStatus === 'hospital_screened' ? (
+                      <>
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        Hospital Screened
+                      </>
+                    ) : (
+                      <>
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                        Self-Reported (Unverified)
+                      </>
+                    )}
+                  </span>
+                  <span className="text-slate-400 font-mono-tabular">
+                    {donor.totalDonations} donation(s)
+                  </span>
+                </div>
+                <div className="text-slate-400">
+                  Consent active · Last updated {formatIST(donor.updatedAt || donor.locationUpdatedAt)}
+                </div>
+                <div className="text-slate-500">
+                  Availability is self-reported — confirm directly before travel.
+                </div>
               </div>
               <button
                 type="button"
@@ -598,8 +627,13 @@ export const DonorProfileScreen: React.FC<{
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-[#080B18] p-3.5 text-xs text-[#94A3B8]">
-          <strong>Contact Privacy:</strong> Direct phone numbers are never publicly displayed. Submit a Blood Request so matching consented donors can voluntarily accept and connect through your treating hospital.
+        <div className="rounded-lg border border-slate-800 bg-[#080B18] p-3.5 text-xs text-[#94A3B8] space-y-1.5">
+          <div>
+            <strong>Contact Privacy:</strong> Direct phone numbers are never publicly displayed. Submit a Blood Request so matching consented donors can voluntarily accept and connect through your treating hospital.
+          </div>
+          <div>
+            <strong>Availability &amp; Safety:</strong> Availability is self-reported — confirm directly before travel. Medical eligibility and cross-matching must always be verified by a licensed blood bank.
+          </div>
         </div>
 
         {reportError && <div className="text-xs text-red-300">{reportError}</div>}

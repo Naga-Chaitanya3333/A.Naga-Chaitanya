@@ -292,3 +292,38 @@ export async function generateAdminInsights(metrics: Record<string, unknown>): P
     generatedAt: data.generatedAt || new Date().toISOString(),
   };
 }
+
+export async function askDonorProfileAssistant(params: {
+  question: string;
+  language: AppLanguage;
+  snapshot: Record<string, unknown>;
+}): Promise<{
+  reply: string;
+  language: string;
+  disclaimer: string;
+  generatedAt: string;
+}> {
+  const headers = await getAuthHeader();
+  const resp = await fetch('/api/gemini/donor-profile-assistant', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  const data = (await resp.json()) as {
+    reply?: string;
+    language?: string;
+    disclaimer?: string;
+    generatedAt?: string;
+    error?: string;
+  };
+  if (!resp.ok) {
+    throw new Error(data.error || 'AI Donor Profile Assistant request failed.');
+  }
+  return {
+    reply: data.reply || '',
+    language: data.language || params.language,
+    disclaimer: data.disclaimer || 'Human review required before modifying any donor records.',
+    generatedAt: data.generatedAt || new Date().toISOString(),
+  };
+}
+

@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Check, X, ShieldAlert, Flag, MapPin, BellOff, Bell } from 'lucide-react';
-import { BLOOD_GROUPS, BloodGroup, BloodRequest, ScreenRoute } from '../types/models';
+import { Check, X, ShieldAlert, Flag, MapPin, BellOff, Bell, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { BLOOD_GROUPS, BloodGroup, BloodRequest, ScreenRoute, VALIDATION_LIMITS } from '../types/models';
 import { useAuth } from '../hooks/useAuth';
-import { INDIA_REGIONS } from '../data/indiaGeography';
+import { INDIA_REGIONS, formatIST } from '../data/indiaGeography';
 import {
   listActiveBloodRequests,
   saveDonorProfile,
   submitAbuseReport,
   submitDonorResponse,
+  updateUserPrivatePhone,
 } from '../services/firestoreService';
 
 export const DonorDashboardScreen: React.FC<{
@@ -15,6 +16,8 @@ export const DonorDashboardScreen: React.FC<{
   onSelectRequest: (req: BloodRequest) => void;
 }> = ({ onNavigate, onSelectRequest }) => {
   const { firebaseUser, profile, donorProfile, privateContact, refreshUserData } = useAuth();
+  const [displayName, setDisplayName] = useState(donorProfile?.displayName || profile?.displayName || '');
+  const [phone, setPhone] = useState(privateContact?.phone || '');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(
     donorProfile?.bloodGroup || (profile?.bloodGroup && profile.bloodGroup !== 'Unknown' ? profile.bloodGroup : 'O+')
   );
@@ -22,6 +25,8 @@ export const DonorDashboardScreen: React.FC<{
   const [district, setDistrict] = useState(donorProfile?.district || profile?.district || 'NTR');
   const [city, setCity] = useState(donorProfile?.city || profile?.city || 'Vijayawada');
   const [pincode, setPincode] = useState(donorProfile?.pincode || profile?.pincode || '');
+  const [totalDonations, setTotalDonations] = useState<number>(donorProfile?.totalDonations || 0);
+  const [lastDonatedAt, setLastDonatedAt] = useState<string>(donorProfile?.lastDonatedAt || '');
   const [availabilityStatus, setAvailabilityStatus] = useState<'available' | 'unavailable' | 'paused'>(
     donorProfile?.availabilityStatus || 'available'
   );
@@ -29,8 +34,11 @@ export const DonorDashboardScreen: React.FC<{
   const [locationSharingEnabled, setLocationSharingEnabled] = useState<boolean>(
     donorProfile?.locationSharingEnabled ?? false
   );
+  const [dataConsentAccepted, setDataConsentAccepted] = useState<boolean>(Boolean(donorProfile));
+  const [validationIssues, setValidationIssues] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [matchingRequests, setMatchingRequests] = useState<BloodRequest[]>([]);
   const [shareContactOnAccept, setShareContactOnAccept] = useState(true);
   const [responseBusyId, setResponseBusyId] = useState<string | null>(null);
@@ -42,15 +50,20 @@ export const DonorDashboardScreen: React.FC<{
     if ((donorProfile || profile) && !hydratedRef.current) {
       hydratedRef.current = true;
       if (donorProfile) {
+        setDisplayName(donorProfile.displayName);
         setBloodGroup(donorProfile.bloodGroup);
         setStateName(donorProfile.state);
         setDistrict(donorProfile.district);
         setCity(donorProfile.city);
         setPincode(donorProfile.pincode || '');
+        setTotalDonations(donorProfile.totalDonations || 0);
+        setLastDonatedAt(donorProfile.lastDonatedAt || '');
         setAvailabilityStatus(donorProfile.availabilityStatus);
         setConsentToNotify(donorProfile.consentToNotify);
         setLocationSharingEnabled(donorProfile.locationSharingEnabled);
+        setDataConsentAccepted(true);
       } else if (profile) {
+        setDisplayName(profile.displayName || '');
         if (profile.bloodGroup && profile.bloodGroup !== 'Unknown') setBloodGroup(profile.bloodGroup);
         setStateName(profile.state);
         setDistrict(profile.district);
@@ -59,6 +72,12 @@ export const DonorDashboardScreen: React.FC<{
       }
     }
   }, [donorProfile, profile]);
+
+  useEffect(() => {
+    if (privateContact?.phone) {
+      setPhone((prev) => prev || privateContact.phone);
+    }
+  }, [privateContact?.phone]);
 
   const handleStateChange = (nextState: string) => {
     setStateName(nextState);
@@ -92,29 +111,75 @@ export const DonorDashboardScreen: React.FC<{
   const handleSaveDonor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || !profile) return;
-    setSaving(true);
+    const issues: string[] = [];
+    const trimmedName = displayName.trim();
+    const cleanPhone = phone.replace(/[\s-]/g, '');
+    const trimmedCity = city.trim();
+    const trimmedDistrict = district.trim();
+    const trimmedPin = pincode.trim();
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    if (trimmedName.length < VALIDATION_LIMITS.NAME_MIN || trimmedName.length > VALIDATION_LIMITS.NAME_MAX) {
+      issues.push('Full Name must be between 2 and 80 characters.');
+    }
+    if (!firebaseUser.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(firebaseUser.email)) {
+      issues.push('A valid verified account email address is required.');
+    }
+    if (cleanPhone && !VALIDATION_LIMITS.INDIAN_PHONE_PATTERN.test(cleanPhone)) {
+      issues.push('Private mobile number must be a valid 10-digit Indian number (optionally prefixed with +91).');
+    } else if (!cleanPhone) {
+      issues.push('Please provide a private mobile number (stored isolated from public listings).');
+    }
+    if (!BLOOD_GROUPS.includes(bloodGroup)) {
+      issues.push('Select a valid ABO/Rh blood group.');
+    }
+    if (trimmedDistrict.length < VALIDATION_LIMITS.CITY_STATE_MIN) {
+      issues.push('District must be at least 2 characters.');
+    }
+    if (trimmedCity.length < VALIDATION_LIMITS.CITY_STATE_MIN) {
+      issues.push('City must be at least 2 characters.');
+    }
+    if (trimmedPin && !VALIDATION_LIMITS.PINCODE_PATTERN.test(trimmedPin)) {
+      issues.push('Indian PIN code must be 6 digits and cannot start with 0.');
+    }
+    if (totalDonations < 0 || totalDonations > 500 || !Number.isFinite(totalDonations)) {
+      issues.push('Total donations must be between 0 and 500.');
+    }
+    if (lastDonatedAt && lastDonatedAt > todayIso) {
+      issues.push('Last donation date cannot be in the future.');
+    }
+    if (!dataConsentAccepted) {
+      issues.push('Please confirm donor data-use consent before saving personal information.');
+    }
+
+    setValidationIssues(issues);
     setSaveMessage('');
+    setSaveError('');
+    if (issues.length > 0) return;
+
+    setSaving(true);
     try {
       await saveDonorProfile({
         uid: firebaseUser.uid,
-        displayName: profile.displayName,
+        displayName: trimmedName,
         bloodGroup,
         state: stateName,
-        district,
-        city,
-        pincode,
+        district: trimmedDistrict,
+        city: trimmedCity,
+        pincode: trimmedPin,
         availabilityStatus,
         consentToNotify,
         locationSharingEnabled,
-        totalDonations: donorProfile?.totalDonations || 0,
-        lastDonatedAt: donorProfile?.lastDonatedAt || '',
+        totalDonations: Math.floor(totalDonations),
+        lastDonatedAt: lastDonatedAt.trim(),
         isNew: !donorProfile,
       });
+      await updateUserPrivatePhone(firebaseUser.uid, cleanPhone, privateContact?.emergencyContact || '');
       await refreshUserData();
-      setSaveMessage('Donor discovery & consent settings saved.');
+      setSaveMessage('Donor profile, private contact, and consent preferences saved successfully.');
       await loadMatching();
     } catch (err) {
-      setSaveMessage(err instanceof Error ? err.message : 'Unable to save donor profile.');
+      setSaveError(err instanceof Error ? err.message : 'Unable to save donor profile.');
     } finally {
       setSaving(false);
     }
@@ -177,7 +242,7 @@ export const DonorDashboardScreen: React.FC<{
         <div>
           <h1 className="font-display text-2xl font-bold text-white">Blood Donor Console</h1>
           <p className="text-sm text-[#94A3B8] mt-1">
-            Manage availability, consent preferences, and respond voluntarily to matching requests.
+            Smart registration, availability confirmation, consent preferences, and voluntary request responses.
           </p>
         </div>
         <div className="flex gap-2">
@@ -208,22 +273,80 @@ export const DonorDashboardScreen: React.FC<{
               ? 'Hospital Screened Record'
               : 'Self-Reported (Unverified)'}
           </span>
-          . Final blood donation eligibility, haemoglobin checks, and crossmatching must always be determined by qualified medical professionals at the licensed blood bank.
+          {donorProfile?.updatedAt ? (
+            <span className="text-amber-200/80"> · Last updated {formatIST(donorProfile.updatedAt)}</span>
+          ) : null}
+          . Final blood donation eligibility, haemoglobin checks, and crossmatching must always be determined by qualified medical professionals at a licensed blood bank.
         </div>
       </div>
 
-      {/* Donor Enrollment / Availability Form */}
-      <form onSubmit={handleSaveDonor} className="rounded-xl border border-slate-800 bg-[#11182B] p-6 space-y-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-white">Donor Discovery & Consent Settings</h2>
+      {/* Smart Donor Enrollment / Availability Form */}
+      <form onSubmit={handleSaveDonor} noValidate className="rounded-xl border border-slate-800 bg-[#11182B] p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-white">Smart Donor Registration & Consent Settings</h2>
+            <p className="text-xs text-[#94A3B8] mt-0.5">
+              Private phone and email are protected and never exposed publicly on donor cards.
+            </p>
+          </div>
           {donorProfile?.suspended && (
             <span className="text-xs font-semibold text-[#EF4444]">Account Suspended</span>
           )}
         </div>
 
+        {validationIssues.length > 0 && (
+          <div className="rounded-lg border border-red-800/70 bg-red-950/40 p-3.5 text-xs text-red-100 space-y-1">
+            <div className="font-semibold flex items-center gap-1.5 text-red-200">
+              <AlertCircle className="w-4 h-4 text-[#EF4444]" />
+              Please correct the following before saving:
+            </div>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {validationIssues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs text-[#94A3B8] mb-1">Full Name *</label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={80}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="e.g. Ananya Sharma"
+              className="w-full rounded-lg border border-slate-700 bg-[#080B18] px-3 py-2 text-sm text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#94A3B8] mb-1">Verified Account Email (Private)</label>
+            <input
+              type="email"
+              readOnly
+              value={firebaseUser?.email || ''}
+              className="w-full rounded-lg border border-slate-800 bg-[#080B18]/60 px-3 py-2 text-sm text-[#94A3B8] cursor-not-allowed"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#94A3B8] mb-1">Indian Mobile Number (Private) *</label>
+            <input
+              type="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+919876543210"
+              className="w-full rounded-lg border border-slate-700 bg-[#080B18] px-3 py-2 text-sm text-white font-mono-tabular"
+            />
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label className="block text-xs text-[#94A3B8] mb-1">Blood Group</label>
+            <label className="block text-xs text-[#94A3B8] mb-1">Blood Group *</label>
             <select
               value={bloodGroup}
               onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
@@ -237,7 +360,7 @@ export const DonorDashboardScreen: React.FC<{
             </select>
           </div>
           <div>
-            <label className="block text-xs text-[#94A3B8] mb-1">State / UT</label>
+            <label className="block text-xs text-[#94A3B8] mb-1">State / UT *</label>
             <select
               value={stateName}
               onChange={(e) => handleStateChange(e.target.value)}
@@ -251,7 +374,7 @@ export const DonorDashboardScreen: React.FC<{
             </select>
           </div>
           <div>
-            <label className="block text-xs text-[#94A3B8] mb-1">District</label>
+            <label className="block text-xs text-[#94A3B8] mb-1">District *</label>
             <input
               type="text"
               required
@@ -261,7 +384,7 @@ export const DonorDashboardScreen: React.FC<{
             />
           </div>
           <div>
-            <label className="block text-xs text-[#94A3B8] mb-1">City / PIN</label>
+            <label className="block text-xs text-[#94A3B8] mb-1">City / PIN *</label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -283,20 +406,43 @@ export const DonorDashboardScreen: React.FC<{
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-800/80">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 border-t border-slate-800/80">
           <div>
-            <label className="block text-xs text-[#94A3B8] mb-1">Availability Status</label>
+            <label className="block text-xs text-[#94A3B8] mb-1">Availability Preference</label>
             <select
               value={availabilityStatus}
               onChange={(e) => setAvailabilityStatus(e.target.value as 'available' | 'unavailable' | 'paused')}
               className="w-full rounded-lg border border-slate-700 bg-[#080B18] px-3 py-2 text-sm text-white"
             >
-              <option value="available">Available for Discovery</option>
+              <option value="available">Available for Discovery (Confirm Before Donating)</option>
               <option value="paused">Notifications Paused</option>
               <option value="unavailable">Unavailable</option>
             </select>
           </div>
+          <div>
+            <label className="block text-xs text-[#94A3B8] mb-1">Past Donations Count (Self-Reported)</label>
+            <input
+              type="number"
+              min={0}
+              max={500}
+              value={totalDonations}
+              onChange={(e) => setTotalDonations(Number(e.target.value))}
+              className="w-full rounded-lg border border-slate-700 bg-[#080B18] px-3 py-2 text-sm text-white font-mono-tabular"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-[#94A3B8] mb-1">Last Donation Date (Optional)</label>
+            <input
+              type="date"
+              max={new Date().toISOString().slice(0, 10)}
+              value={lastDonatedAt}
+              onChange={(e) => setLastDonatedAt(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-[#080B18] px-3 py-2 text-sm text-white font-mono-tabular"
+            />
+          </div>
+        </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className="flex items-center gap-3 rounded-lg border border-slate-800 bg-[#080B18] p-3 cursor-pointer">
             <input
               type="checkbox"
@@ -307,9 +453,9 @@ export const DonorDashboardScreen: React.FC<{
             <div className="text-xs">
               <div className="font-medium text-white flex items-center gap-1.5">
                 {consentToNotify ? <Bell className="w-3.5 h-3.5 text-[#8B5CF6]" /> : <BellOff className="w-3.5 h-3.5 text-[#94A3B8]" />}
-                Consent to Matching Alerts
+                Consent to Matching Alerts & Discovery
               </div>
-              <div className="text-[#94A3B8]">Opt in/out of discovery anytime</div>
+              <div className="text-[#94A3B8]">Opt in/out anytime. Only consented records appear in search.</div>
             </div>
           </label>
 
@@ -323,19 +469,41 @@ export const DonorDashboardScreen: React.FC<{
             <div className="text-xs">
               <div className="font-medium text-white flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-[#3B82F6]" />
-                Approximate Zone Map Pin
+                Approximate Zone Map Pin (Optional)
               </div>
-              <div className="text-[#94A3B8]">Shows ~2 km zone only (time-limited)</div>
+              <div className="text-[#94A3B8]">Shows ~2 km zone only, time-limited and revocable anytime.</div>
             </div>
           </label>
         </div>
 
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-xs text-emerald-400">{saveMessage}</span>
+        <label className="flex items-start gap-3 rounded-lg border border-[#8B5CF6]/40 bg-[#8B5CF6]/10 p-3.5 cursor-pointer text-xs text-slate-200">
+          <input
+            type="checkbox"
+            checked={dataConsentAccepted}
+            onChange={(e) => setDataConsentAccepted(e.target.checked)}
+            className="h-4 w-4 mt-0.5 accent-[#8B5CF6]"
+          />
+          <span>
+            I explicitly consent to LIFE LINK AI storing my donor preferences to assist blood donor discovery. I understand my private phone number and exact home address are never shown publicly, I can revoke consent anytime, and final medical eligibility must be confirmed by a qualified professional.
+          </span>
+        </label>
+
+        {saveError && (
+          <div className="rounded-lg border border-red-800/60 bg-red-950/40 p-3 text-xs text-red-200 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0" />
+            <span>{saveError}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <span className="text-xs text-emerald-400 flex items-center gap-1.5">
+            {saveMessage && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            {saveMessage}
+          </span>
           <button
             type="submit"
-            disabled={saving}
-            className="rounded-lg bg-[#8B5CF6] hover:bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+            disabled={saving || Boolean(profile?.suspended)}
+            className="rounded-lg bg-[#8B5CF6] hover:bg-[#7C3AED] px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
           >
             {saving ? 'Saving...' : donorProfile ? 'Update Donor Settings' : 'Activate Donor Profile'}
           </button>
